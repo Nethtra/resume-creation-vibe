@@ -1,6 +1,7 @@
 import { createElement, type ReactElement } from 'react'
 import type { DocumentProps } from '@react-pdf/renderer'
-import { ACCENTS, type FontId, type ResumeData, type SectionId, type Spacing, type TemplateVariant, type Typography } from './resume'
+import { ACCENTS, type FontId, type ResumeData, type SectionId, type SectionMarkers, type Spacing, type TemplateVariant, type Typography } from './resume'
+import { cjkHyphenationCallback } from './pdf-text'
 
 /**
  * 导出逻辑（懒加载）：
@@ -29,14 +30,20 @@ export interface ExportInput {
   sectionOrder: SectionId[]
   sidebarPct: number
   hideEmpty: boolean
+  markers?: SectionMarkers
 }
 
 const fontUrl = (file: string) => `${import.meta.env.BASE_URL}fonts/${file}`
 
 let registeredFamily = ''
+let hyphenationRegistered = false
 async function ensureFontRegistered(fontId: FontId) {
-  if (registeredFamily === fontId) return
   const { Font } = await import('@react-pdf/renderer')
+  if (!hyphenationRegistered) {
+    Font.registerHyphenationCallback(cjkHyphenationCallback)
+    hyphenationRegistered = true
+  }
+  if (registeredFamily === fontId) return
   const files = FONT_FILES[fontId]
   // 预检可达性：字体文件缺失时 fontkit 解析响应体会硬崩（无法 try/catch），必须提前拦截
   const probe = await fetch(fontUrl(files[400]), { method: 'HEAD' })
@@ -114,6 +121,7 @@ function buildDoc(input: ExportInput, PdfResume: (typeof import('../components/p
     order: input.sectionOrder,
     sidebarPct: input.sidebarPct,
     hideEmpty: input.hideEmpty,
+    markers: input.markers,
   })
 }
 

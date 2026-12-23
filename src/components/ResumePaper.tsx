@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { Award, Briefcase, FolderGit2, Github, GraduationCap, Mail, MapPin, Phone, User } from 'lucide-react'
 import {
   ACCENTS,
+  DEFAULT_MARKER,
   DEFAULT_ORDER,
   DEFAULT_SPACING,
   DEFAULT_TYPOGRAPHY,
@@ -10,9 +11,11 @@ import {
   sampleResume,
   SECTION_LABEL,
   visibleOrder,
+  type MarkerStyle,
   type ResumeData,
   type ResumeEntry,
   type SectionId,
+  type SectionMarkers,
   type Spacing,
   type Typography,
 } from '../lib/resume'
@@ -39,6 +42,9 @@ export default function ResumePaper({
   sidebarPct = 32,
   /** 隐藏空模块：未填写的区块不出现在简历上（编辑器开关控制） */
   hideEmpty = false,
+  /** 各分块的列表符号（逐块独立：圆点/序号/无） */
+  markers,
+  /** 提供后双栏模板显示可拖动的分栏手柄（编辑器传入；展示场景不传） */
   onSidebarResize,
 }: {
   variant?: Variant
@@ -50,6 +56,7 @@ export default function ResumePaper({
   order?: SectionId[]
   sidebarPct?: number
   hideEmpty?: boolean
+  markers?: SectionMarkers
   /** 提供后双栏模板显示可拖动的分栏手柄（编辑器传入；展示场景不传） */
   onSidebarResize?: (pct: number) => void
 }) {
@@ -75,36 +82,61 @@ export default function ResumePaper({
   } as CSSProperties
   return (
     <div style={style}>
-      {variant === 'classic' && <Classic data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} />}
-      {variant === 'sidebar' && (
-        <AsideLight data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} sidebarPct={sidebarPct} onSidebarResize={onSidebarResize} />
+      {variant === 'classic' && (
+        <Classic data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} markers={markers} />
       )}
-      {variant === 'blocks' && <Blocks data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} />}
-      {variant === 'centered' && <Centered data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} />}
-      {variant === 'dark' && <DarkAside data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} sidebarPct={sidebarPct} />}
-      {variant === 'band' && <Band data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} />}
+      {variant === 'sidebar' && (
+        <AsideLight
+          data={data}
+          order={visibleOrder(order, data, hideEmpty)}
+          spacing={spacing}
+          sidebarPct={sidebarPct}
+          markers={markers}
+          onSidebarResize={onSidebarResize}
+        />
+      )}
+      {variant === 'blocks' && (
+        <Blocks data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} markers={markers} />
+      )}
+      {variant === 'centered' && (
+        <Centered data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} markers={markers} />
+      )}
+      {variant === 'dark' && (
+        <DarkAside
+          data={data}
+          order={visibleOrder(order, data, hideEmpty)}
+          spacing={spacing}
+          sidebarPct={sidebarPct}
+          markers={markers}
+        />
+      )}
+      {variant === 'band' && (
+        <Band data={data} order={visibleOrder(order, data, hideEmpty)} spacing={spacing} markers={markers} />
+      )}
     </div>
   )
 }
 
 /* ---------- 区块内容（顺序由 order 驱动） ---------- */
 
-function SectionBody({ id, data, dark }: { id: SectionId; data: ResumeData; dark?: boolean }) {
+function SectionBody({ id, data, markers, dark }: { id: SectionId; data: ResumeData; markers?: SectionMarkers; dark?: boolean }) {
+  // 逐块解析列表符号（未设置的块回退圆点）
+  const marker = markers?.[id] ?? DEFAULT_MARKER
   switch (id) {
     case 'summary':
-      return <AwardLines items={data.summary.split('\n').filter((l) => l.trim())} />
+      return <AwardLines items={data.summary.split('\n').filter((l) => l.trim())} marker={marker} dark={dark} />
     case 'education':
-      return <EntryList entries={data.education} />
+      return <EntryList entries={data.education} marker={marker} />
     case 'work':
-      return <EntryList entries={data.work} />
+      return <EntryList entries={data.work} marker={marker} />
     case 'projects':
-      return <EntryList entries={data.projects} />
+      return <EntryList entries={data.projects} marker={marker} />
     case 'skills':
       return <ChipRow tags={data.skills} variant="line" dark={dark} />
     case 'certificates':
       return <ChipRow tags={data.certificates} variant="soft" dark={dark} />
     case 'awards':
-      return <AwardLines items={data.awards} dark={dark} />
+      return <AwardLines items={data.awards} marker={marker} dark={dark} />
   }
 }
 
@@ -123,30 +155,17 @@ function sectionIcon(id: SectionId) {
 
 /* ---------- 经典单栏（默认、最 ATS）：方点标题 + 横线 ---------- */
 
-function Classic({ data, order, spacing }: { data: ResumeData; order: SectionId[]; spacing: Spacing }) {
+function Classic({ data, order, spacing, markers }: { data: ResumeData; order: SectionId[]; spacing: Spacing; markers?: SectionMarkers }) {
   return (
     <div
-      className="rounded-md border border-line bg-surface text-ink"
+      className="min-h-[1123px] rounded-md border border-line bg-surface text-ink"
       style={{ padding: `${spacing.pt}px ${spacing.px}px` }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="font-display text-[length:var(--pp-fz-name)] font-semibold tracking-[0.25em]">{data.name}</div>
           <div className="mt-1 text-[length:var(--pp-fz-intent)] font-medium text-accent-strong">求职意向：{data.intent}</div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[length:var(--pp-fz-contact)] text-ink-2">
-            <span className="inline-flex items-center gap-1">
-              <Phone size={11} className="text-accent" /> {data.phone}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Mail size={11} className="text-accent" /> {data.email}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Github size={11} className="text-accent" /> {data.github}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={11} className="text-accent" /> {data.location}
-            </span>
-          </div>
+          <ContactItems data={data} />
         </div>
         <PhotoBox photo={data.photo} shape="rect" />
       </div>
@@ -160,7 +179,7 @@ function Classic({ data, order, spacing }: { data: ResumeData; order: SectionId[
             {SECTION_LABEL[id]}
           </div>
           <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-            <SectionBody id={id} data={data} />
+            <SectionBody id={id} data={data} markers={markers} />
           </div>
         </div>
       ))}
@@ -183,7 +202,9 @@ function PhotoBox({ photo, shape }: { photo?: string; shape: 'rect' | 'circle' }
   )
 }
 
-function EntryList({ entries }: { entries: ResumeEntry[] }) {
+function EntryList({ entries, marker }: { entries: ResumeEntry[]; marker: MarkerStyle }) {
+  // 序号需要更宽的缩进容纳「12.」；无符号时去掉缩进
+  const pl = marker === 'number' ? 'pl-4' : marker === 'dot' ? 'pl-2.5' : ''
   return (
     <>
       {entries.map((e) => (
@@ -193,8 +214,15 @@ function EntryList({ entries }: { entries: ResumeEntry[] }) {
             <span className="flex-none whitespace-nowrap text-[length:var(--pp-fz-date)] text-ink-2">{e.date}</span>
           </div>
           {e.bullets.map((b, i) => (
-            <div key={i} className="relative mt-0.5 pl-2.5 text-[length:var(--pp-fz)] text-ink-2">
-              <span className="absolute left-0 top-[0.6em] h-[3px] w-[3px] flex-none rounded-full bg-accent" aria-hidden />
+            <div key={i} className={`relative mt-0.5 ${pl} text-[length:var(--pp-fz)] font-medium text-ink-2`}>
+              {marker === 'dot' && (
+                <span className="absolute left-0 top-[0.6em] h-[3px] w-[3px] flex-none rounded-full bg-accent" aria-hidden />
+              )}
+              {marker === 'number' && (
+                <span className="absolute left-0 top-0 tabular-nums" aria-hidden>
+                  {i + 1}.
+                </span>
+              )}
               {b}
             </div>
           ))}
@@ -221,16 +249,51 @@ function ChipRow({ tags, variant, dark }: { tags: string[]; variant: 'line' | 's
   )
 }
 
-function AwardLines({ items, dark }: { items: string[]; dark?: boolean }) {
+function AwardLines({ items, marker, dark }: { items: string[]; marker: MarkerStyle; dark?: boolean }) {
+  const pl = marker === 'number' ? 'pl-4' : marker === 'dot' ? 'pl-2.5' : ''
   return (
     <>
       {items.map((a, i) => (
-        <div key={i} className={`relative mt-1 pl-2.5 text-[length:var(--pp-fz)] ${dark ? 'text-[#ece9e2]/85' : 'text-ink-2'}`}>
-          <span className="absolute left-0 top-[0.6em] h-[3px] w-[3px] flex-none rounded-full bg-accent" aria-hidden />
+        <div
+          key={i}
+          className={`relative mt-1 ${pl} text-[length:var(--pp-fz)] font-medium ${dark ? 'text-[#ece9e2]/85' : 'text-ink-2'}`}
+        >
+          {marker === 'dot' && (
+            <span className="absolute left-0 top-[0.6em] h-[3px] w-[3px] flex-none rounded-full bg-accent" aria-hidden />
+          )}
+          {marker === 'number' && (
+            <span className="absolute left-0 top-0 tabular-nums" aria-hidden>
+              {i + 1}.
+            </span>
+          )}
           {a}
         </div>
       ))}
     </>
+  )
+}
+
+/** 联系方式行（单栏四模板共用）：未填写的项连图标一起隐藏，全空时整行不渲染 */
+function ContactItems({ data, center = false }: { data: ResumeData; center?: boolean }) {
+  const items = [
+    { icon: Phone, text: data.phone },
+    { icon: Mail, text: data.email },
+    { icon: Github, text: data.github },
+    { icon: MapPin, text: data.location },
+  ].filter((it) => it.text.trim())
+  if (!items.length) return null
+  return (
+    <div
+      className={`mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[length:var(--pp-fz-contact)] text-ink-2 ${
+        center ? 'justify-center' : ''
+      }`}
+    >
+      {items.map(({ icon: Icon, text }, i) => (
+        <span key={i} className="inline-flex items-center gap-1">
+          <Icon size={11} className="flex-none text-accent" /> {text}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -248,30 +311,17 @@ function BarTitle({ icon: Icon, children }: { icon: typeof Award; children: stri
 
 /* ---------- 简约色块：单栏 + 色块标题条 ---------- */
 
-function Blocks({ data, order, spacing }: { data: ResumeData; order: SectionId[]; spacing: Spacing }) {
+function Blocks({ data, order, spacing, markers }: { data: ResumeData; order: SectionId[]; spacing: Spacing; markers?: SectionMarkers }) {
   return (
     <div
-      className="rounded-md border border-line bg-surface text-ink"
+      className="min-h-[1123px] rounded-md border border-line bg-surface text-ink"
       style={{ padding: `${spacing.pt}px ${spacing.px}px` }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="font-display text-[length:var(--pp-fz-name)] font-semibold tracking-[0.2em]">{data.name}</div>
           <div className="mt-1 text-[length:var(--pp-fz-intent)] font-medium text-accent-strong">求职意向：{data.intent}</div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[length:var(--pp-fz-contact)] text-ink-2">
-            <span className="inline-flex items-center gap-1">
-              <Phone size={11} className="text-accent" /> {data.phone}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Mail size={11} className="text-accent" /> {data.email}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Github size={11} className="text-accent" /> {data.github}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={11} className="text-accent" /> {data.location}
-            </span>
-          </div>
+          <ContactItems data={data} />
         </div>
         <PhotoBox photo={data.photo} shape="rect" />
       </div>
@@ -280,7 +330,7 @@ function Blocks({ data, order, spacing }: { data: ResumeData; order: SectionId[]
         <div key={id} style={{ marginTop: spacing.secGap }}>
           <BarTitle icon={sectionIcon(id)}>{SECTION_LABEL[id]}</BarTitle>
           <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-            <SectionBody id={id} data={data} />
+            <SectionBody id={id} data={data} markers={markers} />
           </div>
         </div>
       ))}
@@ -342,12 +392,14 @@ function AsideLight({
   order,
   spacing,
   sidebarPct,
+  markers,
   onSidebarResize,
 }: {
   data: ResumeData
   order: SectionId[]
   spacing: Spacing
   sidebarPct: number
+  markers?: SectionMarkers
   onSidebarResize?: (pct: number) => void
 }) {
   const contact = [
@@ -355,29 +407,33 @@ function AsideLight({
     { icon: Mail, text: data.email },
     { icon: Github, text: data.github },
     { icon: MapPin, text: data.location },
-  ]
+  ].filter((it) => it.text.trim())
   const tagOrder = order.filter((id) => id === 'skills' || id === 'certificates' || id === 'awards')
   const entryOrder = order.filter((id) => id === 'education' || id === 'work' || id === 'projects' || id === 'summary')
   return (
     <div
-      className="relative grid overflow-hidden rounded-md border border-line bg-surface text-ink"
+      className="relative grid min-h-[1123px] overflow-hidden rounded-md border border-line bg-surface text-ink"
       style={{ gridTemplateColumns: `${sidebarPct}% 1fr` }}
     >
       <aside className="bg-accent-soft p-5">
         <PhotoBox photo={data.photo} shape="circle" />
-        <p className="mt-3 border-b border-ink/20 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-ink-2">联系方式</p>
-        {contact.map(({ icon: Icon, text }) => (
-          <div key={text} className="mt-1.5 flex items-start gap-1.5 text-[length:var(--pp-fz-side)]">
-            <Icon size={10} className="mt-[2px] flex-none text-accent" />
-            <span className="break-all">{text}</span>
-          </div>
-        ))}
+        {contact.length > 0 && (
+          <>
+            <p className="mt-3 border-b border-ink/20 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-ink-2">联系方式</p>
+            {contact.map(({ icon: Icon, text }, i) => (
+              <div key={i} className="mt-1.5 flex items-start gap-1.5 text-[length:var(--pp-fz-side)]">
+                <Icon size={10} className="mt-[2px] flex-none text-accent" />
+                <span className="break-all">{text}</span>
+              </div>
+            ))}
+          </>
+        )}
         {tagOrder.map((id) => (
           <div key={id}>
             <p className="mt-3 border-b border-ink/20 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-ink-2">
               {SECTION_LABEL[id]}
             </p>
-            <SectionBody id={id} data={data} />
+            <SectionBody id={id} data={data} markers={markers} />
           </div>
         ))}
       </aside>
@@ -389,7 +445,7 @@ function AsideLight({
           <div key={id} style={{ marginTop: spacing.secGap }}>
             <BarTitle icon={sectionIcon(id)}>{SECTION_LABEL[id]}</BarTitle>
             <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-              <SectionBody id={id} data={data} />
+              <SectionBody id={id} data={data} markers={markers} />
             </div>
           </div>
         ))}
@@ -402,30 +458,17 @@ function AsideLight({
 
 /* ---------- 居中雅致：姓名/意向/联系方式居中，节标题两侧细线（参考极简居中式） ---------- */
 
-function Centered({ data, order, spacing }: { data: ResumeData; order: SectionId[]; spacing: Spacing }) {
+function Centered({ data, order, spacing, markers }: { data: ResumeData; order: SectionId[]; spacing: Spacing; markers?: SectionMarkers }) {
   return (
     <div
-      className="rounded-md border border-line bg-surface text-ink"
+      className="min-h-[1123px] rounded-md border border-line bg-surface text-ink"
       style={{ padding: `${spacing.pt}px ${spacing.px}px` }}
     >
       <div className="flex flex-col items-center text-center">
         <PhotoBox photo={data.photo} shape="circle" />
         <div className="mt-2 font-display text-[length:var(--pp-fz-name)] font-semibold tracking-[0.24em]">{data.name}</div>
         <div className="mt-1 text-[length:var(--pp-fz-intent)] font-medium text-accent-strong">求职意向：{data.intent}</div>
-        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-0.5 text-[length:var(--pp-fz-contact)] text-ink-2">
-          <span className="inline-flex items-center gap-1">
-            <Phone size={11} className="text-accent" /> {data.phone}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Mail size={11} className="text-accent" /> {data.email}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Github size={11} className="text-accent" /> {data.github}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <MapPin size={11} className="text-accent" /> {data.location}
-          </span>
-        </div>
+        <ContactItems data={data} center />
       </div>
 
       <div className="mt-3.5 h-px bg-line" aria-hidden />
@@ -438,7 +481,7 @@ function Centered({ data, order, spacing }: { data: ResumeData; order: SectionId
             <span className="h-px flex-1 bg-line" aria-hidden />
           </div>
           <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-            <SectionBody id={id} data={data} />
+            <SectionBody id={id} data={data} markers={markers} />
           </div>
         </div>
       ))}
@@ -448,37 +491,41 @@ function Centered({ data, order, spacing }: { data: ResumeData; order: SectionId
 
 /* ---------- 深色商务：近黑侧栏白字（参考蓝白商务风的深侧栏骨架，点缀主题色） ---------- */
 
-function DarkAside({ data, order, spacing, sidebarPct }: { data: ResumeData; order: SectionId[]; spacing: Spacing; sidebarPct: number }) {
+function DarkAside({ data, order, spacing, sidebarPct, markers }: { data: ResumeData; order: SectionId[]; spacing: Spacing; sidebarPct: number; markers?: SectionMarkers }) {
   const contact = [
     { icon: Phone, text: data.phone },
     { icon: Mail, text: data.email },
     { icon: Github, text: data.github },
     { icon: MapPin, text: data.location },
-  ]
+  ].filter((it) => it.text.trim())
   const tagOrder = order.filter((id) => id === 'skills' || id === 'certificates' || id === 'awards')
   const entryOrder = order.filter((id) => id === 'education' || id === 'work' || id === 'projects' || id === 'summary')
   return (
     <div
-      className="relative grid overflow-hidden rounded-md border border-line bg-surface text-ink"
+      className="relative grid min-h-[1123px] overflow-hidden rounded-md border border-line bg-surface text-ink"
       style={{ gridTemplateColumns: `${sidebarPct}% 1fr` }}
     >
       <aside className="bg-ink p-5 text-[#ece9e2]">
         <PhotoBox photo={data.photo} shape="circle" />
-        <p className="mt-3 border-b border-white/25 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-white/75">
-          联系方式
-        </p>
-        {contact.map(({ icon: Icon, text }) => (
-          <div key={text} className="mt-1.5 flex items-start gap-1.5 text-[length:var(--pp-fz-side)]">
-            <Icon size={10} className="mt-[2px] flex-none text-accent" />
-            <span className="break-all text-[#ece9e2]/90">{text}</span>
-          </div>
-        ))}
+        {contact.length > 0 && (
+          <>
+            <p className="mt-3 border-b border-white/25 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-white/75">
+              联系方式
+            </p>
+            {contact.map(({ icon: Icon, text }, i) => (
+              <div key={i} className="mt-1.5 flex items-start gap-1.5 text-[length:var(--pp-fz-side)]">
+                <Icon size={10} className="mt-[2px] flex-none text-accent" />
+                <span className="break-all text-[#ece9e2]/90">{text}</span>
+              </div>
+            ))}
+          </>
+        )}
         {tagOrder.map((id) => (
           <div key={id}>
             <p className="mt-3 border-b border-white/25 pb-1 text-[length:var(--pp-fz-side)] font-semibold tracking-[0.18em] text-white/75">
               {SECTION_LABEL[id]}
             </p>
-            <SectionBody id={id} data={data} dark />
+            <SectionBody id={id} data={data} markers={markers} dark />
           </div>
         ))}
       </aside>
@@ -490,7 +537,7 @@ function DarkAside({ data, order, spacing, sidebarPct }: { data: ResumeData; ord
           <div key={id} style={{ marginTop: spacing.secGap }}>
             <BarTitle icon={sectionIcon(id)}>{SECTION_LABEL[id]}</BarTitle>
             <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-              <SectionBody id={id} data={data} />
+              <SectionBody id={id} data={data} markers={markers} />
             </div>
           </div>
         ))}
@@ -501,9 +548,9 @@ function DarkAside({ data, order, spacing, sidebarPct }: { data: ResumeData; ord
 
 /* ---------- 顶部色带：accent-soft 色带头部（姓名/意向/照片）+ 竖条标题单栏 ---------- */
 
-function Band({ data, order, spacing }: { data: ResumeData; order: SectionId[]; spacing: Spacing }) {
+function Band({ data, order, spacing, markers }: { data: ResumeData; order: SectionId[]; spacing: Spacing; markers?: SectionMarkers }) {
   return (
-    <div className="overflow-hidden rounded-md border border-line bg-surface text-ink">
+    <div className="min-h-[1123px] overflow-hidden rounded-md border border-line bg-surface text-ink">
       <div
         className="flex items-start justify-between gap-3 bg-accent-soft"
         style={{ padding: `${Math.round(spacing.pt * 0.6)}px ${spacing.px}px` }}
@@ -511,20 +558,7 @@ function Band({ data, order, spacing }: { data: ResumeData; order: SectionId[]; 
         <div>
           <div className="font-display text-[length:var(--pp-fz-name)] font-semibold tracking-[0.18em]">{data.name}</div>
           <div className="mt-1 text-[length:var(--pp-fz-intent)] font-medium text-accent-strong">求职意向：{data.intent}</div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[length:var(--pp-fz-contact)] text-ink-2">
-            <span className="inline-flex items-center gap-1">
-              <Phone size={11} className="text-accent" /> {data.phone}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Mail size={11} className="text-accent" /> {data.email}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Github size={11} className="text-accent" /> {data.github}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={11} className="text-accent" /> {data.location}
-            </span>
-          </div>
+          <ContactItems data={data} />
         </div>
         <PhotoBox photo={data.photo} shape="rect" />
       </div>
@@ -537,7 +571,7 @@ function Band({ data, order, spacing }: { data: ResumeData; order: SectionId[]; 
               <span className="text-[length:var(--pp-fz-sec)] font-semibold tracking-[0.16em]">{SECTION_LABEL[id]}</span>
             </div>
             <div style={{ marginTop: spacing.titleGap, paddingLeft: spacing.indent }}>
-              <SectionBody id={id} data={data} />
+              <SectionBody id={id} data={data} markers={markers} />
             </div>
           </div>
         ))}

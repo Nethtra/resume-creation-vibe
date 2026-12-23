@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Check, ClipboardCheck, Download, Eye, EyeOff, FileCode2, ImageDown, Loader2, PenLine, RotateCcw, SlidersHorizontal, Sparkles, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardCheck, Download, Eye, EyeOff, FileCode2, ImageDown, Loader2, MoreHorizontal, PenLine, RotateCcw, SlidersHorizontal, Sparkles, Trash2, Upload } from 'lucide-react'
 import ResumePaper from '../components/ResumePaper'
 import ErrorBoundary from '../components/ErrorBoundary'
 import ThemeToggle from '../components/ThemeToggle'
@@ -16,6 +16,7 @@ import {
   FONTS,
   isBlank,
   type ResumeData,
+  type SectionMarkers,
   type Spacing,
   type TemplateVariant,
   type Typography,
@@ -80,7 +81,7 @@ function EditorEmptyState({ onSample }: { onSample: () => void }) {
   )
 }
 
-function PreviewPane({ className = '', template, accentId, data, typography, spacing, onInnerHeight, hideEmpty, setHideEmpty }: {
+function PreviewPane({ className = '', template, accentId, data, typography, spacing, onInnerHeight, hideEmpty, setHideEmpty, markers }: {
   className?: string
   template: TemplateVariant
   accentId: string
@@ -91,6 +92,7 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
   onInnerHeight?: (h: number) => void
   hideEmpty: boolean
   setHideEmpty: (v: boolean) => void
+  markers: SectionMarkers
 }) {
   const setTemplate = useEditor((s) => s.setTemplate)
   const setAccentId = useEditor((s) => s.setAccentId)
@@ -200,7 +202,7 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
             ))}
           </select>
         </label>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           主题色
           <span role="group" aria-label="简历主题色" className="flex items-center gap-1.5">
             {ACCENTS.map((a) => (
@@ -212,8 +214,10 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
                 title={a.label}
                 onClick={() => setAccentId(a.id)}
                 style={{ background: a.accent }}
-                className={`h-5 w-5 rounded-full transition-transform duration-150 ${
-                  accentId === a.id ? 'scale-110 ring-2 ring-ink ring-offset-2 ring-offset-paper' : 'hover:scale-110'
+                className={`h-5 w-5 cursor-pointer rounded-full transition-transform duration-150 ${
+                  accentId === a.id
+                    ? 'scale-110 ring-2 ring-ink ring-offset-2 ring-offset-paper'
+                    : 'ring-1 ring-ink/20 hover:scale-110'
                 }`}
               />
             ))}
@@ -243,8 +247,8 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
           </button>
           {spacingOpen && (
             <>
-              <div className="fixed inset-0 z-20" aria-hidden onClick={() => setSpacingOpen(false)} />
-              <div className="absolute left-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-line bg-surface p-4">
+              <div className="fixed inset-0 z-30" aria-hidden onClick={() => setSpacingOpen(false)} />
+              <div className="paper-shadow z-40 rounded-xl border border-line bg-surface p-4 max-sm:fixed max-sm:inset-x-4 max-sm:top-28 sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-72">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold">间距配置</h3>
                   <button
@@ -281,12 +285,12 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
         </span>
       </div>
 
-      <div ref={wrapRef} className="min-h-[380px] flex-1 overflow-auto rounded-xl border border-line bg-stage p-3.5">
+      <div ref={wrapRef} className="min-h-[380px] flex-1 overflow-y-auto overflow-x-hidden rounded-xl border border-line bg-stage p-3.5">
         {blank ? (
           <EditorEmptyState onSample={loadSample} />
         ) : (
-          <div style={{ width: A4_WIDTH * scale, height: innerH * scale, margin: '0 auto' }}>
-            <div ref={innerRef} style={{ width: A4_WIDTH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+          <div className="relative mx-auto" style={{ width: A4_WIDTH * scale, height: innerH * scale }}>
+            <div ref={innerRef} className="paper-shadow absolute left-0 top-0 rounded-md" style={{ width: A4_WIDTH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
               <ErrorBoundary variant="panel" title="预览渲染出错">
                 <ResumePaper
                   variant={template}
@@ -297,6 +301,7 @@ function PreviewPane({ className = '', template, accentId, data, typography, spa
                   order={sectionOrder}
                   sidebarPct={sidebarPct}
                   hideEmpty={hideEmpty}
+                  markers={markers}
                   onSidebarResize={setSidebarPct}
                 />
               </ErrorBoundary>
@@ -323,7 +328,9 @@ export default function Editor() {
   const sidebarPct = useEditor((s) => s.sidebarPct)
   const hideEmpty = useEditor((s) => s.hideEmpty)
   const setHideEmpty = useEditor((s) => s.setHideEmpty)
+  const markers = useEditor((s) => s.markers)
   const setTemplate = useEditor((s) => s.setTemplate)
+  const setAccentId = useEditor((s) => s.setAccentId)
   const loadSample = useEditor((s) => s.loadSample)
   const resetAll = useEditor((s) => s.resetAll)
   const importJson = useEditor((s) => s.importJson)
@@ -334,6 +341,7 @@ export default function Editor() {
   const [tab, setTab] = useState<'form' | 'preview'>('form')
   const [mdOpen, setMdOpen] = useState(false)
   const [atsOpen, setAtsOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'png' | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const innerHeightRef = useRef(1123)
@@ -343,15 +351,23 @@ export default function Editor() {
     document.title = '编辑器 · 素页简历 PlainPage'
   }, [])
 
-  // 轮播卡片 / 模板页跳转进来时带上 ?template=xxx
+  // 首页瀑布流 / 模板展台跳转进来时同步 ?template=xxx&accent=yyy
   useEffect(() => {
     const t = params.get('template')
+    const a = params.get('accent')
+    let changed = false
     if (t && TEMPLATES.some((x) => x.id === t)) {
       setTemplate(t as TemplateVariant)
       params.delete('template')
-      setParams(params, { replace: true })
+      changed = true
     }
-  }, [params, setParams, setTemplate])
+    if (a && ACCENTS.some((x) => x.id === a)) {
+      setAccentId(a)
+      params.delete('accent')
+      changed = true
+    }
+    if (changed) setParams(params, { replace: true })
+  }, [params, setParams, setTemplate, setAccentId])
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -403,7 +419,7 @@ export default function Editor() {
         setMsg({ text: `最小文档已导出（${(size / 1024).toFixed(0)}KB）` })
         return
       }
-      const missing = await exportPdf({ data, template, accentId, typography, spacing, sectionOrder, sidebarPct, hideEmpty })
+      const missing = await exportPdf({ data, template, accentId, typography, spacing, sectionOrder, sidebarPct, hideEmpty, markers })
       // 双栏模板是固定行布局：内容超过一页时 react-pdf 会压缩进单页（数据不丢但变密），如实提醒
       if (template === 'sidebar' && innerHeightRef.current > A4_HEIGHT_PX + 40) {
         setMsg({ text: 'PDF 已导出 · 注意：双栏模板内容较多，超出一页的部分会被压缩，建议精简内容或调小字号/间距', bad: true })
@@ -427,7 +443,7 @@ export default function Editor() {
     if (exporting) return
     setExporting('png')
     try {
-      const pages = await exportPng({ data, template, accentId, typography, spacing, sectionOrder, sidebarPct, hideEmpty })
+      const pages = await exportPng({ data, template, accentId, typography, spacing, sectionOrder, sidebarPct, hideEmpty, markers })
       setMsg({ text: pages > 1 ? `PNG 已导出（${pages} 页拼接长图）` : 'PNG 已导出（2 倍清晰度）' })
     } catch (e) {
       console.error(e)
@@ -455,41 +471,103 @@ export default function Editor() {
             </span>
           )}
           <div className="ml-auto flex items-center gap-1.5">
-            <button type="button" onClick={loadSample} className={`${btnGhost} max-sm:hidden`} title="用示例数据体验完整流程">
-              <Sparkles size={13} /> <span className="hidden md:inline">填入示例</span>
-            </button>
-            <button type="button" onClick={() => setMdOpen(true)} className={btnGhost} title="从 Markdown 导入简历内容">
-              <FileCode2 size={13} /> <span className="hidden md:inline">Markdown</span>
-            </button>
-            <button type="button" onClick={() => fileRef.current?.click()} className={btnGhost} aria-label="导入 JSON" title="导入 JSON 备份文件">
-              <Upload size={13} /> <span className="hidden md:inline">导入 JSON</span>
-            </button>
-            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
-            <button type="button" onClick={exportJson} className={btnGhost} aria-label="导出 JSON" title="导出 JSON 备份">
-              <Download size={13} /> <span className="hidden md:inline">导出 JSON</span>
-            </button>
-            <button type="button" onClick={onReset} aria-label="清空数据" className={`${btnGhost} max-sm:hidden px-2.5`}>
-              <Trash2 size={13} />
-            </button>
-            <button type="button" onClick={onExportPng} disabled={exporting !== null} className={btnGhost} title="导出 PNG 长图（分享预览用，非文本层）">
-              {exporting === 'png' ? <Loader2 size={13} className="animate-spin" /> : <ImageDown size={13} />}
-              <span className="hidden md:inline">导出 PNG</span>
-            </button>
             <button
               type="button"
               onClick={() => setAtsOpen(true)}
               className={btnGhost}
               title="导出前自查：必填信息、内容完整度与排版（只给建议，不拦截导出）"
             >
-              <ClipboardCheck size={13} /> <span className="hidden md:inline">ATS 自检</span>
+              <ClipboardCheck size={13} /> <span className="hidden sm:inline">ATS 自检</span>
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="更多操作"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+                className={btnGhost}
+              >
+                <MoreHorizontal size={14} /> <span className="hidden sm:inline">更多</span>
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" aria-hidden onClick={() => setMenuOpen(false)} />
+                  <div className="paper-shadow absolute right-0 top-full z-40 mt-1.5 w-48 rounded-xl border border-line bg-surface p-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        setMdOpen(true)
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-ink transition-colors hover:bg-paper"
+                    >
+                      <FileCode2 size={13} className="text-ink-2" /> Markdown 导入
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        fileRef.current?.click()
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-ink transition-colors hover:bg-paper"
+                    >
+                      <Upload size={13} className="text-ink-2" /> 导入 JSON 备份
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        exportJson()
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-ink transition-colors hover:bg-paper"
+                    >
+                      <Download size={13} className="text-ink-2" /> 导出 JSON 备份
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onExportPng()
+                      }}
+                      disabled={exporting !== null}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-ink transition-colors hover:bg-paper"
+                    >
+                      {exporting === 'png' ? <Loader2 size={13} className="animate-spin text-ink-2" /> : <ImageDown size={13} className="text-ink-2" />}
+                      导出 PNG 长图
+                    </button>
+                    <div className="my-1 border-t border-line" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        loadSample()
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-ink transition-colors hover:bg-paper"
+                    >
+                      <Sparkles size={13} className="text-ink-2" /> 填入示例数据
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onReset()
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-[#c53030] transition-colors hover:bg-[#c53030]/8"
+                    >
+                      <Trash2 size={13} /> 清空全部数据
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFile} />
             <ThemeToggle />
             <button
               type="button"
               onClick={onExportPdf}
               disabled={exporting !== null}
               title="导出 ATS 友好 PDF：真实文本层，可选中可检索"
-              className="ml-1 inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink px-2.5 py-2 text-sm font-medium text-paper transition-all duration-200 hover:bg-ink/85 active:scale-[0.97] disabled:cursor-wait sm:px-3.5"
+              className="ml-1 inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent-strong px-3 py-2 text-sm font-medium text-paper transition-[background-color,transform] duration-200 hover:bg-ink active:scale-[0.97] disabled:cursor-wait sm:px-4"
             >
               {exporting === 'pdf' && <Loader2 size={13} className="animate-spin" aria-hidden />}
               <span className="hidden sm:inline">{exporting === 'pdf' ? '生成中' : '导出 '}</span>PDF
@@ -512,6 +590,7 @@ export default function Editor() {
           onInnerHeight={(h) => (innerHeightRef.current = h)}
           hideEmpty={hideEmpty}
           setHideEmpty={setHideEmpty}
+          markers={markers}
         />
       </main>
 

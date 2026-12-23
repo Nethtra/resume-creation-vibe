@@ -16,7 +16,16 @@ import {
   X,
 } from 'lucide-react'
 import { fileToCompressedDataUrl } from '../../lib/image'
-import { hasContent, SECTION_LABEL, type EntryKey, type ResumeData, type SectionId, type TagKey } from '../../lib/resume'
+import {
+  hasContent,
+  MARKER_SECTIONS,
+  SECTION_LABEL,
+  type EntryKey,
+  type MarkerStyle,
+  type ResumeData,
+  type SectionId,
+  type TagKey,
+} from '../../lib/resume'
 import { useEditor } from '../../store/resume'
 
 const inputCls =
@@ -370,6 +379,8 @@ export default function EditorForm() {
   const update = useEditor((s) => s.update)
   const sectionOrder = useEditor((s) => s.sectionOrder)
   const reorderSections = useEditor((s) => s.reorderSections)
+  const markers = useEditor((s) => s.markers)
+  const setMarker = useEditor((s) => s.setMarker)
   const [open, setOpen] = useState<Record<string, boolean>>({ basics: true })
   const [photoErr, setPhotoErr] = useState<string | null>(null)
   const [dragId, setDragId] = useState<SectionId | null>(null)
@@ -504,6 +515,21 @@ export default function EditorForm() {
             gripOnMouseDown={() => setDragId(id)}
           >
             <div className="mb-2.5 flex items-center justify-end gap-2">
+              {(MARKER_SECTIONS as readonly string[]).includes(id) && (
+                <label className="flex items-center gap-1.5 text-[11px] text-ink-2" title="此分块的列表符号（仅作用于本块）：圆点 / 序号 / 无">
+                  符号
+                  <select
+                    value={markers[id] ?? 'dot'}
+                    onChange={(e) => setMarker(id, e.target.value as MarkerStyle)}
+                    aria-label={`「${meta.label}」的列表符号`}
+                    className="rounded-md border border-line bg-surface px-1.5 py-1 text-[11px] text-ink outline-none transition-colors focus:border-ink-2"
+                  >
+                    <option value="dot">圆点</option>
+                    <option value="number">序号</option>
+                    <option value="none">无</option>
+                  </select>
+                </label>
+              )}
               <ClearSectionButton id={id} empty={!hasContent(id, data)} />
             </div>
             {meta.kind === 'entry' ? (

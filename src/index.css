@@ -103,7 +103,7 @@ details > summary::-webkit-details-marker {
   animation: fade-up 0.45s ease-out;
 }
 
-/* 模板轮播：轨道平移一半即一整份内容，两份内容循环 */
+/* 模板轮播：横向与纵向双列反向瀑布流 */
 @keyframes marquee {
   from {
     transform: translateX(0);
@@ -120,6 +120,59 @@ details > summary::-webkit-details-marker {
 .marquee:hover .marquee-track,
 .marquee:focus-within .marquee-track {
   animation-play-state: paused;
+}
+
+@keyframes scroll-up {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+@keyframes scroll-down {
+  from {
+    transform: translateY(-50%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.waterfall-up {
+  animation: scroll-up 34s linear infinite;
+}
+.waterfall-down {
+  animation: scroll-down 38s linear infinite;
+}
+.waterfall:hover .waterfall-up,
+.waterfall:hover .waterfall-down,
+.waterfall:focus-within .waterfall-up,
+.waterfall:focus-within .waterfall-down {
+  animation-play-state: paused;
+}
+
+/* 手绘陶土橙笔触下划线描绘动效 */
+@keyframes brush-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.brush-path {
+  stroke-dasharray: 280;
+  stroke-dashoffset: 280;
+  animation: brush-draw 1s cubic-bezier(0.22, 1, 0.36, 1) 0.3s forwards;
+}
+
+/* 温润纸张投影（简历白纸悬浮感） */
+.paper-shadow {
+  box-shadow:
+    0 2px 6px rgb(25 25 25 / 0.05),
+    0 18px 42px -18px rgb(25 25 25 / 0.16);
+}
+.dark .paper-shadow {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.35),
+    0 22px 50px -16px rgb(0 0 0 / 0.65);
 }
 
 /* 导航链接下划线滑入 */
@@ -160,7 +213,13 @@ details > summary::-webkit-details-marker {
   html {
     scroll-behavior: auto;
   }
-  .marquee-track {
+  .marquee-track,
+  .waterfall-up,
+  .waterfall-down {
+    animation: none;
+  }
+  .brush-path {
+    stroke-dashoffset: 0;
     animation: none;
   }
   .hero-in,

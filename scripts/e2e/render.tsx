@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url'
 import { createElement } from 'react'
 import { Font, pdf } from '@react-pdf/renderer'
 import PdfResume from '../../src/components/pdf/PdfResume'
+import { cjkHyphenationCallback } from '../../src/lib/pdf-text'
 import { ACCENTS, sampleResume, DEFAULT_SPACING, DEFAULT_TYPOGRAPHY, DEFAULT_ORDER, type SectionId } from '../../src/lib/resume'
 
 function arg(name: string, def?: string): string | undefined {
@@ -25,6 +26,7 @@ const weights = { sans: ['pp-sans-400.otf', 'pp-sans-500.otf', 'pp-sans-600.otf'
 const files = (weights as Record<string, readonly string[]>)[font]
 if (!files) throw new Error('unknown font: ' + font)
 
+Font.registerHyphenationCallback(cjkHyphenationCallback)
 Font.register({
   family: `pp-${font}`,
   fonts: files.map((f, i) => ({

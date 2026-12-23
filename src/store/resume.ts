@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
   blankEntry,
+  DEFAULT_MARKER,
+  DEFAULT_MARKERS,
   DEFAULT_ORDER,
   DEFAULT_SPACING,
   DEFAULT_TYPOGRAPHY,
@@ -9,6 +11,7 @@ import {
   normalizeResume,
   sampleResume,
   type EntryKey,
+  type MarkerStyle,
   type ResumeData,
   type ResumeEntry,
   type SectionId,
@@ -30,6 +33,8 @@ interface EditorState {
   sidebarPct: number
   /** 隐藏空模块：未填写的区块不出现在简历上（预览与 PDF 同步） */
   hideEmpty: boolean
+  /** 各分块的列表符号（圆点/序号/无），逐块独立设置（skills/certificates 是 chips 不适用） */
+  markers: Record<SectionId, MarkerStyle>
   savedAt: number
   update: (patch: Partial<ResumeData>) => void
   addEntry: (key: EntryKey) => void
@@ -45,6 +50,7 @@ interface EditorState {
   reorderSections: (order: SectionId[]) => void
   setSidebarPct: (v: number) => void
   setHideEmpty: (v: boolean) => void
+  setMarker: (id: SectionId, m: MarkerStyle) => void
   loadSample: () => void
   resetAll: () => void
   applyData: (d: ResumeData) => void
@@ -68,6 +74,7 @@ export const useEditor = create<EditorState>()(
       sectionOrder: DEFAULT_ORDER,
       sidebarPct: 32,
       hideEmpty: true,
+      markers: { ...DEFAULT_MARKERS },
       savedAt: 0,
       update: (patch) => set((s) => ({ data: { ...s.data, ...patch }, savedAt: Date.now() })),
       addEntry: (key) =>
@@ -102,6 +109,7 @@ export const useEditor = create<EditorState>()(
       reorderSections: (sectionOrder) => set({ sectionOrder, savedAt: Date.now() }),
       setSidebarPct: (sidebarPct) => set({ sidebarPct, savedAt: Date.now() }),
       setHideEmpty: (hideEmpty) => set({ hideEmpty, savedAt: Date.now() }),
+      setMarker: (id, marker) => set((s) => ({ markers: { ...s.markers, [id]: marker }, savedAt: Date.now() })),
       loadSample: () => set({ data: sampleResume, savedAt: Date.now() }),
       resetAll: () => set({ data: emptyResume, savedAt: Date.now() }),
       applyData: (data) => set({ data, savedAt: Date.now() }),
@@ -121,7 +129,7 @@ export const useEditor = create<EditorState>()(
     }),
     {
       name: 'plainpage-resume',
-      version: 6,
+      version: 8,
       partialize: (s) => ({
         data: s.data,
         template: s.template,
@@ -131,6 +139,7 @@ export const useEditor = create<EditorState>()(
         sectionOrder: s.sectionOrder,
         sidebarPct: s.sidebarPct,
         hideEmpty: s.hideEmpty,
+        markers: s.markers,
       }),
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Partial<EditorState>
@@ -148,6 +157,12 @@ export const useEditor = create<EditorState>()(
           if (Array.isArray(p.sectionOrder) && !p.sectionOrder.includes('summary')) {
             p.sectionOrder = [...p.sectionOrder, 'summary']
           }
+        }
+        if (version < 8) {
+          // v7 的全局 marker 字段在 v8 改为逐块 markers 记录（旧字段不在 EditorState 类型里，从原始持久化对象读）
+          const legacy = (persisted ?? {}) as Record<string, unknown>
+          const g = (legacy.marker ?? DEFAULT_MARKER) as MarkerStyle
+          p.markers = { ...DEFAULT_MARKERS, education: g, work: g, projects: g, awards: g, summary: g }
         }
         return p as EditorState
       },

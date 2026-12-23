@@ -2,18 +2,22 @@ import { Document, Image, Page, Text, View } from '@react-pdf/renderer'
 import type { ReactElement } from 'react'
 import {
   ACCENTS,
+  DEFAULT_MARKER,
   DEFAULT_ORDER,
   DEFAULT_SPACING,
   DEFAULT_TYPOGRAPHY,
   SECTION_LABEL,
   visibleOrder,
+  type MarkerStyle,
   type ResumeData,
   type ResumeEntry,
   type SectionId,
+  type SectionMarkers,
   type Spacing,
   type Typography,
 } from '../../lib/resume'
 import { PdfIcon, type PdfIconName } from './icons'
+import { normalizePdfText } from '../../lib/pdf-text'
 
 /**
  * PDF 导出渲染（@react-pdf/renderer，真文本层）。
@@ -60,6 +64,7 @@ export interface PdfResumeProps {
   order?: SectionId[]
   sidebarPct?: number
   hideEmpty?: boolean
+  markers?: SectionMarkers
 }
 
 type Fz = {
@@ -93,18 +98,21 @@ function ContactItem({ icon, text, size, a }: { icon: PdfIconName; text: string;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: pt(4) }}>
       <PdfIcon name={icon} size={pt(11)} color={a.accent} />
-      <Text style={{ fontSize: size }}>{text}</Text>
+      <Text style={{ fontSize: size }}>{normalizePdfText(text)}</Text>
     </View>
   )
 }
 
 function ContactRow({ data, size, a, marginTop }: { data: ResumeData; size: number; a: Accent; marginTop: number }) {
-  const items: [PdfIconName, string][] = [
-    ['phone', data.phone],
-    ['mail', data.email],
-    ['github', data.github],
-    ['map-pin', data.location],
-  ]
+  // 未填写的项连图标一起隐藏（与 HTML 预览一致）
+  const items: [PdfIconName, string][] = (
+    [
+      ['phone', data.phone],
+      ['mail', data.email],
+      ['github', data.github],
+      ['map-pin', data.location],
+    ] as [PdfIconName, string][]
+  ).filter(([, text]) => text.trim())
   return (
     <View
       style={{
@@ -173,7 +181,7 @@ function PhotoCircle({ photo, color }: { photo?: string; color: string }) {
 }
 
 /** 经历类条目：标题 + 右对齐日期 + 圆点列表（ATS 阅读顺序：标题→日期→要点） */
-function EntryList({ entries, fz, a }: { entries: ResumeEntry[]; fz: Fz; a: Accent }) {
+function EntryList({ entries, fz, a, marker }: { entries: ResumeEntry[]; fz: Fz; a: Accent; marker: MarkerStyle }) {
   return (
     <>
       {entries.map((e, i) => (
@@ -187,23 +195,36 @@ function EntryList({ entries, fz, a }: { entries: ResumeEntry[]; fz: Fz; a: Acce
               gap: pt(12),
             }}
           >
-            <Text style={{ fontSize: fz.base, fontWeight: 600 }}>{e.title}</Text>
-            <Text style={{ fontSize: fz.date, color: INK2 }}>{e.date}</Text>
+            <Text style={{ fontSize: fz.base, fontWeight: 600, flexShrink: 1 }}>{normalizePdfText(e.title)}</Text>
+            <Text style={{ fontSize: fz.date, color: INK2, flexShrink: 0 }}>{normalizePdfText(e.date)}</Text>
           </View>
           {e.bullets.map((b, j) => (
-            <View key={j} style={{ position: 'relative', marginTop: pt(2), paddingLeft: pt(10) }}>
-              <View
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: fz.base * 0.6,
-                  width: pt(3),
-                  height: pt(3),
-                  borderRadius: pt(1.5),
-                  backgroundColor: a.accent,
-                }}
-              />
-              <Text style={{ fontSize: fz.base, color: INK2 }}>{b}</Text>
+            <View
+              key={j}
+              style={{
+                position: 'relative',
+                marginTop: pt(2),
+                // 序号留更宽缩进容纳「12.」；无符号时取消缩进
+                paddingLeft: marker === 'number' ? pt(16) : marker === 'dot' ? pt(10) : 0,
+              }}
+            >
+              {marker === 'dot' && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: fz.base * 0.6,
+                    width: pt(3),
+                    height: pt(3),
+                    borderRadius: pt(1.5),
+                    backgroundColor: a.accent,
+                  }}
+                />
+              )}
+              {marker === 'number' && (
+                <Text style={{ position: 'absolute', left: 0, fontSize: fz.base, color: INK2 }}>{j + 1}.</Text>
+              )}
+              <Text style={{ fontSize: fz.base, color: INK2, fontWeight: 500 }}>{normalizePdfText(b)}</Text>
             </View>
           ))}
         </View>
@@ -228,52 +249,66 @@ function ChipRow({ tags, variant, fz, a }: { tags: string[]; variant: 'line' | '
             paddingVertical: pt(1),
           }}
         >
-          <Text style={{ fontSize: fz.chip, color: INK, fontWeight: line ? 400 : 500 }}>{t}</Text>
+          <Text style={{ fontSize: fz.chip, color: INK, fontWeight: line ? 400 : 500 }}>{normalizePdfText(t)}</Text>
         </View>
       ))}
     </View>
   )
 }
 
-function AwardLines({ items, fz, a }: { items: string[]; fz: Fz; a: Accent }) {
+function AwardLines({ items, fz, a, marker }: { items: string[]; fz: Fz; a: Accent; marker: MarkerStyle }) {
   return (
     <>
       {items.map((t, i) => (
-        <View key={i} style={{ position: 'relative', marginTop: pt(4), paddingLeft: pt(10) }}>
-          <View
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: fz.base * 0.6,
-              width: pt(3),
-              height: pt(3),
-              borderRadius: pt(1.5),
-              backgroundColor: a.accent,
-            }}
-          />
-          <Text style={{ fontSize: fz.base, color: INK2 }}>{t}</Text>
+        <View
+          key={i}
+          style={{
+            position: 'relative',
+            marginTop: pt(4),
+            paddingLeft: marker === 'number' ? pt(16) : marker === 'dot' ? pt(10) : 0,
+          }}
+        >
+          {marker === 'dot' && (
+            <View
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: fz.base * 0.6,
+                width: pt(3),
+                height: pt(3),
+                borderRadius: pt(1.5),
+                backgroundColor: a.accent,
+              }}
+            />
+          )}
+          {marker === 'number' && (
+            <Text style={{ position: 'absolute', left: 0, fontSize: fz.base, color: INK2 }}>{i + 1}.</Text>
+          )}
+          <Text style={{ fontSize: fz.base, color: INK2, fontWeight: 500 }}>{normalizePdfText(t)}</Text>
         </View>
       ))}
     </>
   )
 }
 
-function SectionBody({ id, data, fz, a }: { id: SectionId; data: ResumeData; fz: Fz; a: Accent }) {
+function SectionBody({ id, data, fz, a, markers }: { id: SectionId; data: ResumeData; fz: Fz; a: Accent; markers?: SectionMarkers }) {
+  // 逐块解析列表符号（未设置的块回退圆点）
+  const marker = markers?.[id] ?? DEFAULT_MARKER
   switch (id) {
     case 'summary':
-      return <AwardLines items={data.summary.split('\n').filter((l) => l.trim())} fz={fz} a={a} />
+      return <AwardLines items={data.summary.split(/\r?\n/).filter((l) => l.trim())} fz={fz} a={a} marker={marker} />
     case 'education':
-      return <EntryList entries={data.education} fz={fz} a={a} />
+      return <EntryList entries={data.education} fz={fz} a={a} marker={marker} />
     case 'work':
-      return <EntryList entries={data.work} fz={fz} a={a} />
+      return <EntryList entries={data.work} fz={fz} a={a} marker={marker} />
     case 'projects':
-      return <EntryList entries={data.projects} fz={fz} a={a} />
+      return <EntryList entries={data.projects} fz={fz} a={a} marker={marker} />
     case 'skills':
       return <ChipRow tags={data.skills} variant="line" fz={fz} a={a} />
     case 'certificates':
       return <ChipRow tags={data.certificates} variant="soft" fz={fz} a={a} />
     case 'awards':
-      return <AwardLines items={data.awards} fz={fz} a={a} />
+      return <AwardLines items={data.awards} fz={fz} a={a} marker={marker} />
   }
 }
 
@@ -323,7 +358,7 @@ function BarTitle({ id, fz, a }: { id: SectionId; fz: Fz; a: Accent }) {
 
 /* ---------- 经典单栏 ---------- */
 
-function Classic({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
+function Classic({ data, order, spacing, fz, a, typo, markers }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
   return (
     <Page
       size="A4"
@@ -340,9 +375,9 @@ function Classic({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'va
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: pt(12) }} wrap={false}>
         <View style={{ flexShrink: 1 }}>
-          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.25, lineHeight: 1.25 }}>{data?.name}</Text>
+          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.25, lineHeight: 1.25 }}>{normalizePdfText(data?.name)}</Text>
           <Text style={{ marginTop: pt(4), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-            求职意向：{data?.intent}
+            求职意向：{normalizePdfText(data?.intent)}
           </Text>
           <ContactRow data={data!} size={fz.contact} a={a} marginTop={6} />
         </View>
@@ -355,7 +390,7 @@ function Classic({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'va
         <View key={id} style={{ marginTop: pt(spacing?.secGap ?? DEFAULT_SPACING.secGap) }}>
           <DotTitle id={id} fz={fz} a={a} />
           <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-            <SectionBody id={id} data={data!} fz={fz} a={a} />
+            <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
           </View>
         </View>
       ))}
@@ -365,7 +400,7 @@ function Classic({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'va
 
 /* ---------- 简约色块（单栏 + 色块标题条） ---------- */
 
-function Blocks({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
+function Blocks({ data, order, spacing, fz, a, typo, markers }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
   return (
     <Page
       size="A4"
@@ -382,9 +417,9 @@ function Blocks({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'var
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: pt(12) }} wrap={false}>
         <View style={{ flexShrink: 1 }}>
-          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.2, lineHeight: 1.25 }}>{data?.name}</Text>
+          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.2, lineHeight: 1.25 }}>{normalizePdfText(data?.name)}</Text>
           <Text style={{ marginTop: pt(4), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-            求职意向：{data?.intent}
+            求职意向：{normalizePdfText(data?.intent)}
           </Text>
           <ContactRow data={data!} size={fz.contact} a={a} marginTop={8} />
         </View>
@@ -395,7 +430,7 @@ function Blocks({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'var
         <View key={id} style={{ marginTop: pt(spacing?.secGap ?? DEFAULT_SPACING.secGap) }}>
           <BarTitle id={id} fz={fz} a={a} />
           <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-            <SectionBody id={id} data={data!} fz={fz} a={a} />
+            <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
           </View>
         </View>
       ))}
@@ -413,17 +448,20 @@ function Sidebar({
   a,
   typo,
   sidebarPct,
+  markers,
 }: Omit<PdfResumeProps, 'variant'> & { fz: Fz; a: Accent; typo: Typography; sidebarPct: number }) {
   const tagOrder = (order ?? DEFAULT_ORDER).filter((id) => id === 'skills' || id === 'certificates' || id === 'awards')
   const entryOrder = (order ?? DEFAULT_ORDER).filter(
     (id) => id === 'education' || id === 'work' || id === 'projects' || id === 'summary',
   )
-  const contacts: [PdfIconName, string][] = [
-    ['phone', data?.phone ?? ''],
-    ['mail', data?.email ?? ''],
-    ['github', data?.github ?? ''],
-    ['map-pin', data?.location ?? ''],
-  ]
+  const contacts: [PdfIconName, string][] = (
+    [
+      ['phone', data?.phone ?? ''],
+      ['mail', data?.email ?? ''],
+      ['github', data?.github ?? ''],
+      ['map-pin', data?.location ?? ''],
+    ] as [PdfIconName, string][]
+  ).filter(([, text]) => text.trim())
   const sideLabel = {
     marginTop: pt(12),
     borderBottomWidth: 1,
@@ -452,40 +490,44 @@ function Sidebar({
           <View style={{ alignItems: 'center' }}>
             <PhotoCircle photo={data?.photo} color={a.accent} />
           </View>
-          <Text style={sideLabel}>联系方式</Text>
-          {contacts.map(([icon, text]) => (
-            <View key={icon} style={{ marginTop: pt(6), flexDirection: 'row', alignItems: 'flex-start', gap: pt(6) }}>
-              <View style={{ marginTop: pt(2) }}>
-                <PdfIcon name={icon} size={pt(10)} color={a.accent} />
-              </View>
-              <Text style={{ flex: 1 }}>{text}</Text>
-            </View>
-          ))}
+          {contacts.length > 0 && (
+            <>
+              <Text style={sideLabel}>联系方式</Text>
+              {contacts.map(([icon, text]) => (
+                <View key={icon} style={{ marginTop: pt(6), flexDirection: 'row', alignItems: 'flex-start', gap: pt(6) }}>
+                  <View style={{ marginTop: pt(2) }}>
+                    <PdfIcon name={icon} size={pt(10)} color={a.accent} />
+                  </View>
+                  <Text style={{ flex: 1 }}>{normalizePdfText(text)}</Text>
+                </View>
+              ))}
+            </>
+          )}
           {tagOrder.map((id) => (
             <View key={id}>
               <Text style={sideLabel}>{SECTION_LABEL[id]}</Text>
-              <SectionBody id={id} data={data!} fz={fz} a={a} />
+              <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
             </View>
           ))}
         </View>
 
         <View
           style={{
-            flexGrow: 1,
+            flex: 1,
             paddingTop: pt(spacing?.pt ?? DEFAULT_SPACING.pt),
             paddingBottom: pt(spacing?.pt ?? DEFAULT_SPACING.pt),
             paddingHorizontal: pt(spacing?.px ?? DEFAULT_SPACING.px),
           }}
         >
-          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.15, lineHeight: 1.25 }}>{data?.name}</Text>
+          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.15, lineHeight: 1.25 }}>{normalizePdfText(data?.name)}</Text>
           <Text style={{ marginTop: pt(2), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-            求职意向：{data?.intent}
+            求职意向：{normalizePdfText(data?.intent)}
           </Text>
           {entryOrder.map((id) => (
             <View key={id} style={{ marginTop: pt(spacing?.secGap ?? DEFAULT_SPACING.secGap) }}>
               <BarTitle id={id} fz={fz} a={a} />
               <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-                <SectionBody id={id} data={data!} fz={fz} a={a} />
+                <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
               </View>
             </View>
           ))}
@@ -506,6 +548,7 @@ export default function PdfResume({
   order = DEFAULT_ORDER,
   sidebarPct = 32,
   hideEmpty = false,
+  markers,
 }: PdfResumeProps): ReactElement {
   const a = accent ?? ACCENTS[0]
   const fz = makeFz(typography)
@@ -519,17 +562,17 @@ export default function PdfResume({
       creator="素页简历 PlainPage"
     >
       {variant === 'sidebar' ? (
-        <Sidebar data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} sidebarPct={sidebarPct} />
+        <Sidebar data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} sidebarPct={sidebarPct} markers={markers} />
       ) : variant === 'blocks' ? (
-        <Blocks data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} />
+        <Blocks data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} markers={markers} />
       ) : variant === 'centered' ? (
-        <CenteredPdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} />
+        <CenteredPdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} markers={markers} />
       ) : variant === 'dark' ? (
-        <DarkAsidePdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} sidebarPct={sidebarPct} />
+        <DarkAsidePdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} sidebarPct={sidebarPct} markers={markers} />
       ) : variant === 'band' ? (
-        <BandPdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} />
+        <BandPdf data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} markers={markers} />
       ) : (
-        <Classic data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} />
+        <Classic data={data} order={shownOrder} spacing={spacing} fz={fz} a={a} typo={typography} markers={markers} />
       )}
     </Document>
   )
@@ -537,13 +580,15 @@ export default function PdfResume({
 
 /* ---------- 居中雅致（PDF） ---------- */
 
-function CenteredPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
-  const contacts: [PdfIconName, string][] = [
-    ['phone', data?.phone ?? ''],
-    ['mail', data?.email ?? ''],
-    ['github', data?.github ?? ''],
-    ['map-pin', data?.location ?? ''],
-  ]
+function CenteredPdf({ data, order, spacing, fz, a, typo, markers }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
+  const contacts: [PdfIconName, string][] = (
+    [
+      ['phone', data?.phone ?? ''],
+      ['mail', data?.email ?? ''],
+      ['github', data?.github ?? ''],
+      ['map-pin', data?.location ?? ''],
+    ] as [PdfIconName, string][]
+  ).filter(([, text]) => text.trim())
   return (
     <Page
       size="A4"
@@ -563,16 +608,16 @@ function CenteredPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps,
           <PhotoCircle photo={data?.photo} color={a.accent} />
         </View>
         <Text style={{ marginTop: pt(8), fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.24, lineHeight: 1.25, textAlign: 'center' }}>
-          {data?.name}
+          {normalizePdfText(data?.name)}
         </Text>
         <Text style={{ marginTop: pt(4), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-          求职意向：{data?.intent}
+          求职意向：{normalizePdfText(data?.intent)}
         </Text>
         <View style={{ marginTop: pt(6), flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: pt(14), rowGap: pt(2) }}>
           {contacts.map(([icon, text]) => (
             <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: pt(4) }}>
               <PdfIcon name={icon} size={pt(11)} color={a.accent} />
-              <Text style={{ fontSize: fz.contact }}>{text}</Text>
+              <Text style={{ fontSize: fz.contact }}>{normalizePdfText(text)}</Text>
             </View>
           ))}
         </View>
@@ -588,7 +633,7 @@ function CenteredPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps,
             <View style={{ flexGrow: 1, height: 1, backgroundColor: LINE }} />
           </View>
           <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-            <SectionBody id={id} data={data!} fz={fz} a={a} />
+            <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
           </View>
         </View>
       ))}
@@ -606,13 +651,16 @@ function DarkAsidePdf({
   a,
   typo,
   sidebarPct,
+  markers,
 }: Omit<PdfResumeProps, 'variant'> & { fz: Fz; a: Accent; typo: Typography; sidebarPct: number }) {
-  const contacts: [PdfIconName, string][] = [
-    ['phone', data?.phone ?? ''],
-    ['mail', data?.email ?? ''],
-    ['github', data?.github ?? ''],
-    ['map-pin', data?.location ?? ''],
-  ]
+  const contacts: [PdfIconName, string][] = (
+    [
+      ['phone', data?.phone ?? ''],
+      ['mail', data?.email ?? ''],
+      ['github', data?.github ?? ''],
+      ['map-pin', data?.location ?? ''],
+    ] as [PdfIconName, string][]
+  ).filter(([, text]) => text.trim())
   const tagOrder = (order ?? DEFAULT_ORDER).filter((id) => id === 'skills' || id === 'certificates' || id === 'awards')
   const entryOrder = (order ?? DEFAULT_ORDER).filter(
     (id) => id === 'education' || id === 'work' || id === 'projects' || id === 'summary',
@@ -645,15 +693,19 @@ function DarkAsidePdf({
           <View style={{ alignItems: 'center' }}>
             <PhotoCircle photo={data?.photo} color={a.accent} />
           </View>
-          <Text style={darkLabel}>联系方式</Text>
-          {contacts.map(([icon, text]) => (
-            <View key={icon} style={{ marginTop: pt(6), flexDirection: 'row', alignItems: 'flex-start', gap: pt(6) }}>
-              <View style={{ marginTop: pt(2) }}>
-                <PdfIcon name={icon} size={pt(10)} color={a.accent} />
-              </View>
-              <Text style={{ flex: 1, color: 'rgba(236,233,226,0.9)' }}>{text}</Text>
-            </View>
-          ))}
+          {contacts.length > 0 && (
+            <>
+              <Text style={darkLabel}>联系方式</Text>
+              {contacts.map(([icon, text]) => (
+                <View key={icon} style={{ marginTop: pt(6), flexDirection: 'row', alignItems: 'flex-start', gap: pt(6) }}>
+                  <View style={{ marginTop: pt(2) }}>
+                    <PdfIcon name={icon} size={pt(10)} color={a.accent} />
+                  </View>
+                  <Text style={{ flex: 1, color: 'rgba(236,233,226,0.9)' }}>{normalizePdfText(text)}</Text>
+                </View>
+              ))}
+            </>
+          )}
           {tagOrder.map((id) => (
             <View key={id}>
               <Text style={darkLabel}>{SECTION_LABEL[id]}</Text>
@@ -661,7 +713,7 @@ function DarkAsidePdf({
                 (data?.awards ?? []).map((t, i) => (
                   <View key={i} style={{ position: 'relative', marginTop: pt(4), paddingLeft: pt(10) }}>
                     <View style={{ position: 'absolute', left: 0, top: fz.base * 0.6, width: pt(3), height: pt(3), borderRadius: pt(1.5), backgroundColor: a.accent }} />
-                    <Text style={{ fontSize: fz.base, color: 'rgba(236,233,226,0.85)' }}>{t}</Text>
+                    <Text style={{ fontSize: fz.base, color: 'rgba(236,233,226,0.85)' }}>{normalizePdfText(t)}</Text>
                   </View>
                 ))
               ) : (
@@ -678,7 +730,7 @@ function DarkAsidePdf({
                         paddingVertical: pt(1),
                       }}
                     >
-                      <Text style={{ fontSize: fz.chip, color: '#ece9e2', fontWeight: 500 }}>{t}</Text>
+                      <Text style={{ fontSize: fz.chip, color: '#ece9e2', fontWeight: 500 }}>{normalizePdfText(t)}</Text>
                     </View>
                   ))}
                 </View>
@@ -689,21 +741,21 @@ function DarkAsidePdf({
 
         <View
           style={{
-            flexGrow: 1,
+            flex: 1,
             paddingTop: pt(spacing?.pt ?? DEFAULT_SPACING.pt),
             paddingBottom: pt(spacing?.pt ?? DEFAULT_SPACING.pt),
             paddingHorizontal: pt(spacing?.px ?? DEFAULT_SPACING.px),
           }}
         >
-          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.15, lineHeight: 1.25 }}>{data?.name}</Text>
+          <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.15, lineHeight: 1.25 }}>{normalizePdfText(data?.name)}</Text>
           <Text style={{ marginTop: pt(2), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-            求职意向：{data?.intent}
+            求职意向：{normalizePdfText(data?.intent)}
           </Text>
           {entryOrder.map((id) => (
             <View key={id} style={{ marginTop: pt(spacing?.secGap ?? DEFAULT_SPACING.secGap) }}>
               <BarTitle id={id} fz={fz} a={a} />
               <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-                <SectionBody id={id} data={data!} fz={fz} a={a} />
+                <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
               </View>
             </View>
           ))}
@@ -715,7 +767,7 @@ function DarkAsidePdf({
 
 /* ---------- 顶部色带（PDF）：全宽色带头部 + 竖条标题 ---------- */
 
-function BandPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
+function BandPdf({ data, order, spacing, fz, a, typo, markers }: Omit<PdfResumeProps, 'variant' | 'sidebarPct'> & { fz: Fz; a: Accent; typo: Typography }) {
   const contacts: [PdfIconName, string][] = [
     ['phone', data?.phone ?? ''],
     ['mail', data?.email ?? ''],
@@ -735,15 +787,15 @@ function BandPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'va
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: pt(12) }}>
           <View style={{ flexShrink: 1 }}>
-            <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.18, lineHeight: 1.25 }}>{data?.name}</Text>
+            <Text style={{ fontSize: fz.name, fontWeight: 600, letterSpacing: fz.name * 0.18, lineHeight: 1.25 }}>{normalizePdfText(data?.name)}</Text>
             <Text style={{ marginTop: pt(4), fontSize: fz.intent, fontWeight: 500, color: a.strong, lineHeight: 1.4 }}>
-              求职意向：{data?.intent}
+              求职意向：{normalizePdfText(data?.intent)}
             </Text>
             <View style={{ marginTop: pt(6), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: pt(14), rowGap: pt(2) }}>
               {contacts.map(([icon, text]) => (
                 <View key={icon} style={{ flexDirection: 'row', alignItems: 'center', gap: pt(4) }}>
                   <PdfIcon name={icon} size={pt(11)} color={a.accent} />
-                  <Text style={{ fontSize: fz.contact }}>{text}</Text>
+                  <Text style={{ fontSize: fz.contact }}>{normalizePdfText(text)}</Text>
                 </View>
               ))}
             </View>
@@ -766,7 +818,7 @@ function BandPdf({ data, order, spacing, fz, a, typo }: Omit<PdfResumeProps, 'va
               <Text style={{ fontSize: fz.sec, fontWeight: 600, letterSpacing: fz.sec * 0.16 }}>{SECTION_LABEL[id]}</Text>
             </View>
             <View style={{ marginTop: pt(spacing?.titleGap ?? DEFAULT_SPACING.titleGap), paddingLeft: pt(spacing?.indent ?? 0) }}>
-              <SectionBody id={id} data={data!} fz={fz} a={a} />
+              <SectionBody id={id} data={data!} fz={fz} a={a} markers={markers} />
             </View>
           </View>
         ))}

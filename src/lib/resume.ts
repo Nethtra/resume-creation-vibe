@@ -88,6 +88,27 @@ export interface Typography {
 
 export const DEFAULT_TYPOGRAPHY: Typography = { font: 'sans', size: 10.5, lineHeight: 1.7 }
 
+/** 描述条目的列表符号样式：圆点（默认）/ 序号（每条经历内重新计数）/ 无 */
+export type MarkerStyle = 'dot' | 'number' | 'none'
+export const DEFAULT_MARKER: MarkerStyle = 'dot'
+
+/** 逐块的列表符号设置（缺省回退圆点） */
+export type SectionMarkers = Partial<Record<SectionId, MarkerStyle>>
+
+/** 支持列表符号的区块（skills/certificates 是 chips 无符号） */
+export const MARKER_SECTIONS = ['education', 'work', 'projects', 'awards', 'summary'] as const
+
+/** 各分块列表符号的默认值（全圆点；逐块独立设置） */
+export const DEFAULT_MARKERS: Record<SectionId, MarkerStyle> = {
+  education: 'dot',
+  work: 'dot',
+  projects: 'dot',
+  skills: 'dot',
+  certificates: 'dot',
+  awards: 'dot',
+  summary: 'dot',
+}
+
 /** 页面间距（px），学习商业简历站的间距配置面板 */
 export interface Spacing {
   /** 页面上边距 */
